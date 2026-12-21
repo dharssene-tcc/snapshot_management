@@ -1,158 +1,102 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { format } from "date-fns";
-import { useState } from "react";
-import Header from "#/components/header";
-import Sidebar from "#/components/sidebar";
-import SnapshotPage from "#/components/snapshot";
-import type { Data } from "#/utils/type";
 
-export const Route = createFileRoute("/")({ component: Home });
+import { createFileRoute } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 
-const initialSnapshots: Data[] = [
-  {
-    id: 24,
-    date_type: "S&OP Cycle 09",
-    date: "9/17/2026",
-    desc: "Weekly commercial snapshot",
-    quater_flag: "Q1",
-    time: "3:30 AM",
-  },
-  {
-    id: 2508,
-    date_type: "juin",
-    date: "5/31/2027",
-    desc: "Landing Mensuel",
-    quater_flag: "Q3",
-    time: "3:30 AM",
-  },
-  {
-    id: 2509,
-    date_type: "octobre",
-    date: "10/11/2027",
-    desc: "Monthly demand forecast",
-    quater_flag: "Q2",
-    time: "3:30 AM",
-  },
-  {
-    id: 2510,
-    date_type: "novembre",
-    date: "11/11/2026",
-    desc: "Regional sales review",
-    quater_flag: "Q4",
-    time: "4:30 AM",
-  },
-  {
-    id: 2511,
-    date_type: "decembre",
-    date: "12/15/2026",
-    desc: "Year-end inventory snapshot",
-    quater_flag: "Q1",
-    time: "3:30 AM",
-  },
-  {
-    id: 2519,
-    date_type: "octobre",
-    date: "10/11/2027",
-    desc: "Monthly demand forecast",
-    quater_flag: "Q2",
-    time: "3:30 AM",
-  },
-  {
-    id: 2520,
-    date_type: "novembre",
-    date: "11/11/2026",
-    desc: "Regional sales review",
-    quater_flag: "Q4",
-    time: "4:30 AM",
-  },
-  {
-    id: 2531,
-    date_type: "decembre",
-    date: "12/15/2026",
-    desc: "Year-end inventory snapshot",
-    quater_flag: "Q1",
-    time: "3:30 AM",
-  },
-];
+import Header from '#/components/header'
+import Sidebar from '#/components/sidebar'
+import Snapshot from '#/components/snapshot/index'
+
+import { getSnapshots } from '#/api/controllers/controller'
+
+export const Route = createFileRoute('/')({
+    component: Home,
+})
 
 function Home() {
-  const [selectedId, setSelectedId] = useState<number | null>(2508);
-  const [data, setData] = useState(initialSnapshots);
-  const [nextId, setNextId] = useState(
-    () => Math.max(...initialSnapshots.map((record) => record.id)) + 1,
-  );
-  const [query, setQuery] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
-  const selected = data.find((record) => record.id === selectedId) ?? data[0];
+    const [selectedSnapshotId, setSelectedSnapshotId] =
+        useState<number | null>(null)
 
-  const saveRecord = (snapshot: Data) => {
-    if (isCreating) {
-      const created = { ...snapshot, time: format(new Date(), "h:mm a") };
-      setData((records) => [created, ...records]);
-      setNextId((id) => id + 1);
-      setSelectedId(created.id);
-      setQuery("");
-      setIsCreating(false);
-      return;
+    const [isNewSnapshot, setIsNewSnapshot] = useState(false)
+    const [selectionVersion, setSelectionVersion] = useState(0)
+
+    const {
+        data: snapshots = [],
+        isPending,
+        isError,
+    } = useQuery({
+        queryKey: ['snapshot'],
+        queryFn: () => getSnapshots(),
+    })
+
+    useEffect(() => {
+        if (
+            selectedSnapshotId === null &&
+            snapshots.length > 0 &&
+            !isNewSnapshot
+        ) {
+            setSelectedSnapshotId(snapshots[0].snapshot_id)
+        }
+    }, [snapshots, selectedSnapshotId, isNewSnapshot])
+
+    const selectedSnapshot = snapshots.find(
+        (snapshot) => snapshot.snapshot_id === selectedSnapshotId,
+    )
+
+    if (isPending) {
+        return (
+            <div className="min-h-screen bg-[#f7f7f7] p-4 text-sm text-[#555]">
+                Loading snapshots...
+            </div>
+        )
     }
 
-    setData((records) =>
-      records.map((record) => (record.id === snapshot.id ? snapshot : record)),
-    );
-  };
+    if (isError) {
+        return (
+            <div className="min-h-screen bg-[#f7f7f7] p-4 text-sm text-red-600">
+                Failed to load snapshots!
+            </div>
+        )
+    }
 
-  const deleteRecord = (id: number) => {
-    const index = data.findIndex((record) => record.id === id);
-    if (index === -1) return;
+    return (
+        <div className="min-h-screen bg-[#f7f7f7] p-3 sm:p-4 lg:flex lg:h-screen lg:min-h-0 lg:flex-col lg:overflow-hidden">
+            <Header />
 
-    setData((records) => records.filter((record) => record.id !== id));
-    setSelectedId(data[index + 1]?.id ?? data[index - 1]?.id ?? null);
-  };
+            <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden">
+                <Sidebar
+                    snapshots={snapshots}
+                    selectedSnapshotId={selectedSnapshotId}
+                    onSelectSnapshot={(id: number) => {
+                        if (selectedSnapshotId !== id || isNewSnapshot) {
+                            setSelectionVersion((version) => version + 1)
+                        }
+                        setSelectedSnapshotId(id)
+                        setIsNewSnapshot(false)
+                    }}
+                    onNewSnapshot={() => {
+                        if (!isNewSnapshot || selectedSnapshotId !== null) {
+                            setSelectionVersion((version) => version + 1)
+                        }
+                        setIsNewSnapshot(true)
+                        setSelectedSnapshotId(null)
+                    }}
+                />
 
-  const snapshot = isCreating
-    ? {
-        id: nextId,
-        date_type: "",
-        date: "",
-        desc: "",
-        quater_flag: "Q1",
-        time: "",
-      }
-    : selected;
-
-  return (
-    <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)]">
-                  <Header />         
-      <div className="flex flex-row min-h-0 p-2">
-                     
-        <Sidebar
-          data={data}
-          selectedId={isCreating ? null : (selected?.id ?? null)}
-          query={query}
-          onQueryChange={setQuery}
-          onSelect={(id) => {
-            setSelectedId(id);
-            setIsCreating(false);
-          }}
-          onCreate={() => setIsCreating(true)}
-        />
-                     
-        {snapshot ? (
-          <SnapshotPage
-            key={isCreating ? "new" : snapshot.id}
-            selected={snapshot}
-            onSave={saveRecord}
-            onDelete={deleteRecord}
-            onCancelCreate={isCreating ? () => setIsCreating(false) : undefined}
-          />
-        ) : (
-          <main className="flex-1 bg-slate-50 p-6 text-sm text-slate-600">
-           Use New to create a snapshot.    
-          </main>
-        )}
-                 
-      </div>
-           
-    </div>
-  );
+                <Snapshot
+                    data={isNewSnapshot ? undefined : selectedSnapshot}
+                    isNewSnapshot={isNewSnapshot}
+                    selectionVersion={selectionVersion}
+                    onSnapshotSaved={(id: number) => {
+                        setSelectedSnapshotId(id)
+                        setIsNewSnapshot(false)
+                    }}
+                    onCancelNew={() => {
+                        setIsNewSnapshot(false)
+                        setSelectedSnapshotId(null)
+                    }}
+                />
+            </div>
+        </div>
+    )
 }
